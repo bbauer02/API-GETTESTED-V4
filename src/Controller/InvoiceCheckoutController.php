@@ -252,6 +252,18 @@ class InvoiceCheckoutController extends AbstractController
             ]);
         }
 
+        // Facture annulée entre-temps : l'encaissement est enregistré (il reste à rembourser),
+        // mais la facture ne redevient pas payée et aucune commission n'est due
+        if ($invoice->getStatus() === InvoiceStatusEnum::CANCELLED) {
+            $pendingPayment->setStatus(PaymentStatusEnum::COMPLETED);
+            $this->entityManager->flush();
+
+            return new JsonResponse([
+                'status' => 'invoice_cancelled',
+                'invoiceStatus' => $invoice->getStatus()->value,
+            ]);
+        }
+
         // Transaction unique : paiement + facture commission. Rollback si quoi que ce soit plante.
         $conn = $this->entityManager->getConnection();
         $conn->beginTransaction();

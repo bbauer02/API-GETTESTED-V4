@@ -8,9 +8,15 @@ use ApiPlatform\Metadata\Operation;
 use App\Entity\Session;
 use App\Enum\SessionStatusEnum;
 use Doctrine\ORM\QueryBuilder;
+use Symfony\Bundle\SecurityBundle\Security;
 
 class SessionPublicExtension implements QueryCollectionExtensionInterface
 {
+    public function __construct(
+        private readonly Security $security,
+    ) {
+    }
+
     public function applyToCollection(
         QueryBuilder $queryBuilder,
         QueryNameGeneratorInterface $queryNameGenerator,
@@ -24,6 +30,12 @@ class SessionPublicExtension implements QueryCollectionExtensionInterface
 
         // Ne pas filtrer les sous-ressources (qui ont un uriTemplate avec variables)
         if ($operation && str_contains($operation->getUriTemplate() ?? '', '{instituteId}')) {
+            return;
+        }
+
+        // Back-office : ?scope=platform donne à l'admin plateforme les sessions de tous statuts.
+        // Sans ce paramètre, il voit la même liste publique que les candidats.
+        if (($context['filters']['scope'] ?? null) === 'platform' && $this->security->isGranted('ROLE_PLATFORM_ADMIN')) {
             return;
         }
 

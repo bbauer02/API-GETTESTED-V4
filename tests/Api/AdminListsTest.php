@@ -45,6 +45,24 @@ class AdminListsTest extends WebTestCase
         $this->assertLessThanOrEqual(0, strcasecmp($data['member'][0]['lastname'], $data['member'][1]['lastname']));
     }
 
+    public function testSessionsPlatformScopeIsReservedToPlatformAdmin(): void
+    {
+        $client = static::createClient();
+        $this->loadFixtures();
+        $admin = $this->getJwtToken(UserFixtures::ADMIN_EMAIL, UserFixtures::DEFAULT_PASSWORD);
+        $candidate = $this->getJwtToken(UserFixtures::USER2_EMAIL, UserFixtures::DEFAULT_PASSWORD);
+
+        $client->request('GET', '/api/admin/stats', [], [], ['HTTP_AUTHORIZATION' => 'Bearer ' . $admin]);
+        $stats = json_decode($client->getResponse()->getContent(), true);
+
+        $public = $this->getJson($client, '/api/sessions', $admin)['totalItems'];
+        $this->assertSame($stats['sessions'], $this->getJson($client, '/api/sessions?scope=platform', $admin)['totalItems']);
+        $this->assertLessThan($stats['sessions'], $public);
+
+        // Le paramètre est sans effet pour un candidat
+        $this->assertSame($public, $this->getJson($client, '/api/sessions?scope=platform', $candidate)['totalItems']);
+    }
+
     public function testAdminStatsAreComputedOnTheWholeDatabase(): void
     {
         $client = static::createClient();

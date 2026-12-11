@@ -26,6 +26,11 @@ class PaymentCompleteProcessor implements ProcessorInterface
             throw new ConflictHttpException('Seul un paiement en attente peut être complété.');
         }
 
+        // Une facture annulée ne doit pas redevenir « payée »
+        if ($payment->getInvoice()?->getStatus() === InvoiceStatusEnum::CANCELLED) {
+            throw new ConflictHttpException('La facture est annulée : ce paiement ne peut plus être confirmé.');
+        }
+
         $payment->setStatus(PaymentStatusEnum::COMPLETED);
 
         // Vérifier si le total des paiements COMPLETED >= totalTTC

@@ -50,7 +50,7 @@ class DocumentAccessService
             self::CONVOCATION => $this->convocationAvailability($session, $enrollment),
             self::ATTENDANCE_CERTIFICATE => $this->isAbsentEverywhere($enrollment)
                 ? $this->result(false, 'Absent à toutes les épreuves de la session.')
-                : $this->attendanceAvailability($session, $now),
+                : $this->attendanceAvailability($session, $enrollment, $now),
             self::PAYMENT_CERTIFICATE => $this->paymentAvailability($enrollment),
             default => $this->result(true),
         };
@@ -109,7 +109,26 @@ class DocumentAccessService
         return false;
     }
 
-    private function attendanceAvailability(Session $session, \DateTimeInterface $now): array
+    /**
+     * Présence constatée sur au moins une épreuve : résultat saisi (réussi / non réussi)
+     * ou épreuve en ligne démarrée. « Inscrit » ne prouve rien.
+     */
+    private function hasAttendedAnExam(EnrollmentSession $enrollment): bool
+    {
+        foreach ($enrollment->getEnrollmentExams() as $enrollmentExam) {
+            if (in_array($enrollmentExam->getStatus(), [EnrollmentExamStatusEnum::PASSED, EnrollmentExamStatusEnum::FAILED], true)) {
+                return true;
+            }
+
+            if ($enrollmentExam->getStartedAt() !== null && $enrollmentExam->getStatus() !== EnrollmentExamStatusEnum::ABSENT) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function attendanceAvailability(Session $session, ?EnrollmentSession $enrollment, \DateTimeInterface $now): array
     {
         // Fin de la dernière épreuve : heure de début + durée de l'épreuve
         $lastStart = null;
@@ -129,11 +148,15 @@ class DocumentAccessService
             return $this->result(false, 'Aucune épreuve planifiée pour cette session.');
         }
 
-        if ($now > $lastStart) {
-            return $this->result(true);
+        if ($now <= $lastStart) {
+            return $this->result(false, 'Disponible après la dernière épreuve.', $lastStart);
         }
 
-        return $this->result(false, 'Disponible après la dernière épreuve.', $lastStart);
+        if ($enrollment !== null && !$this->hasAttendedAnExam($enrollment)) {
+            return $this->result(false, "Disponible une fois la présence constatée : résultat saisi par l'institut ou épreuve passée en ligne.");
+        }
+
+        return $this->result(true);
     }
 
     private function paymentAvailability(?EnrollmentSession $enrollment): array

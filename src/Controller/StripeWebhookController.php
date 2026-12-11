@@ -131,6 +131,18 @@ class StripeWebhookController extends AbstractController
             $payment->setStripePaymentIntentId($session->payment_intent);
         }
 
+        // Facture annulée entre-temps : l'encaissement est enregistré (il reste à rembourser),
+        // mais la facture ne redevient pas payée et aucune commission n'est due
+        if ($invoice->getStatus() === InvoiceStatusEnum::CANCELLED) {
+            $this->entityManager->flush();
+            $this->logger->error('checkout.session.completed: payment received on a cancelled invoice, refund required', [
+                'invoiceId' => $invoiceId,
+                'paymentId' => $paymentId,
+            ]);
+
+            return;
+        }
+
         // 2. Vérifier si la facture est entièrement payée
         $totalPaid = 0;
         foreach ($invoice->getPayments() as $p) {

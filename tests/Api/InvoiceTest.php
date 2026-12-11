@@ -372,6 +372,41 @@ class InvoiceTest extends WebTestCase
         $this->assertEquals('PAID', $invoiceData['status']);
     }
 
+    public function testCompletePaymentOnCancelledInvoiceIsRefused(): void
+    {
+        $client = static::createClient();
+        $this->loadFixtures();
+
+        $token = $this->getJwtToken(UserFixtures::USER1_EMAIL, UserFixtures::DEFAULT_PASSWORD);
+        $em = static::getContainer()->get(EntityManagerInterface::class);
+
+        $invoice = $em->getRepository(Invoice::class)->findOneBy(['invoiceNumber' => 'INV-2026-00002']);
+        $invoice->setStatus(\App\Enum\InvoiceStatusEnum::CANCELLED);
+
+        $payment = new Payment();
+        $payment->setInvoice($invoice);
+        $payment->setAmount(96.0);
+        $payment->setStatus(PaymentStatusEnum::PENDING);
+        $payment->setDate(new \DateTime());
+        $payment->setPaymentMethod(\App\Enum\PaymentMethodEnum::STRIPE);
+        $em->persist($payment);
+        $em->flush();
+        $invoiceId = $invoice->getId();
+
+        $client->request('PATCH', '/api/payments/' . $payment->getId() . '/complete', [], [], [
+            'HTTP_AUTHORIZATION' => 'Bearer ' . $token,
+            'CONTENT_TYPE' => 'application/merge-patch+json',
+            'HTTP_ACCEPT' => 'application/json',
+        ], '{}');
+        $this->assertResponseStatusCodeSame(Response::HTTP_CONFLICT);
+
+        $client->request('GET', '/api/invoices/' . $invoiceId, [], [], [
+            'HTTP_AUTHORIZATION' => 'Bearer ' . $token,
+            'HTTP_ACCEPT' => 'application/json',
+        ]);
+        $this->assertSame('CANCELLED', json_decode($client->getResponse()->getContent(), true)['status']);
+    }
+
     // ========================
     // PATCH /payments/{id}/refund — Remboursement + avoir
     // ========================
